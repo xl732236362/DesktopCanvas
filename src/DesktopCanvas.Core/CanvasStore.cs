@@ -52,7 +52,8 @@ public sealed class CanvasStore
 
         if (File.Exists(_path))
         {
-            File.Delete(_path);
+            File.Replace(tempPath, _path, destinationBackupFileName: null);
+            return;
         }
 
         File.Move(tempPath, _path);
@@ -60,7 +61,7 @@ public sealed class CanvasStore
 
     private void PreserveCorruptFile()
     {
-        var corruptPath = _path + ".corrupt-" + DateTimeOffset.Now.ToString("yyyyMMddHHmmss");
-        File.Move(_path, corruptPath, overwrite: true);
+        var corruptPath = _path + ".corrupt-" + DateTimeOffset.Now.ToString("yyyyMMddHHmmssfff") + "-" + Guid.NewGuid().ToString("N");
+        File.Move(_path, corruptPath);
     }
 }
