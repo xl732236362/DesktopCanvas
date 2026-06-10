@@ -117,8 +117,7 @@ public sealed class DesktopHostService
             y = -hostRect.Top;
         }
 
-        const uint flags = NativeMethods.SWP_NOZORDER |
-                           NativeMethods.SWP_NOACTIVATE |
+        const uint flags = NativeMethods.SWP_NOACTIVATE |
                            NativeMethods.SWP_SHOWWINDOW;
 
         return NativeMethods.SetWindowPos(windowHandle, IntPtr.Zero, x, y, width, height, flags);
@@ -139,6 +138,12 @@ public sealed class DesktopHostService
                 out _);
         }
 
+        var desktopAssistantHost = FindDesktopAssistantHost();
+        if (desktopAssistantHost != IntPtr.Zero)
+        {
+            return desktopAssistantHost;
+        }
+
         var workerW = FindWorkerWAfterShellView();
         if (workerW != IntPtr.Zero)
         {
@@ -146,6 +151,59 @@ public sealed class DesktopHostService
         }
 
         return NativeMethods.IsWindow(progman) ? progman : IntPtr.Zero;
+    }
+
+    private static IntPtr FindDesktopAssistantHost()
+    {
+        var assistantHost = IntPtr.Zero;
+        var callback = new NativeMethods.EnumWindowsProc((topLevelWindow, _) =>
+        {
+            var shellView = NativeMethods.FindWindowEx(topLevelWindow, IntPtr.Zero, "SHELLDLL_DefView", null);
+            if (shellView == IntPtr.Zero)
+            {
+                return true;
+            }
+
+            assistantHost = FindVisibleShellChild(shellView, "360DirectUICls");
+            return assistantHost == IntPtr.Zero;
+        });
+
+        NativeMethods.EnumWindows(callback, IntPtr.Zero);
+        return NativeMethods.IsWindow(assistantHost) ? assistantHost : IntPtr.Zero;
+    }
+
+    private static IntPtr FindVisibleShellChild(IntPtr parent, string className)
+    {
+        var child = IntPtr.Zero;
+        do
+        {
+            child = NativeMethods.FindWindowEx(parent, child, className, null);
+            if (IsVisiblePrimaryDesktopSurface(child))
+            {
+                return child;
+            }
+        }
+        while (child != IntPtr.Zero);
+
+        return IntPtr.Zero;
+    }
+
+    private static bool IsVisiblePrimaryDesktopSurface(IntPtr windowHandle)
+    {
+        if (windowHandle == IntPtr.Zero ||
+            !NativeMethods.IsWindow(windowHandle) ||
+            !NativeMethods.IsWindowVisible(windowHandle) ||
+            !NativeMethods.GetWindowRect(windowHandle, out var rect))
+        {
+            return false;
+        }
+
+        var primaryWidth = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSCREEN);
+        var primaryHeight = NativeMethods.GetSystemMetrics(NativeMethods.SM_CYSCREEN);
+        return rect.Left <= 0 &&
+               rect.Top <= 0 &&
+               rect.Right >= primaryWidth &&
+               rect.Bottom >= primaryHeight - 2;
     }
 
     private static IntPtr FindWorkerWAfterShellView()

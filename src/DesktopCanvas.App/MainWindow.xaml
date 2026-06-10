@@ -9,9 +9,10 @@
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         Topmost="False">
-    <Canvas Width="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=ActualWidth}"
-            Height="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=ActualHeight}">
-        <ItemsControl ItemsSource="{Binding Canvases}">
+    <Grid>
+        <ItemsControl ItemsSource="{Binding Canvases}"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
                     <Canvas />
@@ -29,5 +30,5 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-    </Canvas>
+    </Grid>
 </Window>
