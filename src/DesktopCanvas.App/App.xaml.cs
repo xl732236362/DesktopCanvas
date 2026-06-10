@@ -9,7 +9,10 @@ namespace DesktopCanvas.App;
 
 public partial class App : System.Windows.Application
 {
+    private const string InstanceMutexName = "Global\\DesktopCanvas.App.SingleInstance";
+
     private DesktopHostService? _desktopHostService;
+    private SingleInstanceGuard? _instanceGuard;
     private MainWindow? _mainWindow;
     private DispatcherTimer? _reembedTimer;
     private TrayService? _trayService;
@@ -18,6 +21,13 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        _instanceGuard = SingleInstanceGuard.TryAcquire(InstanceMutexName);
+        if (!_instanceGuard.HasHandle)
+        {
+            Shutdown();
+            return;
+        }
 
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var storePath = Path.Combine(appData, "DesktopCanvas", "canvases.json");
@@ -35,6 +45,8 @@ public partial class App : System.Windows.Application
         _workspace?.FlushSaveAsync().GetAwaiter().GetResult();
         _trayService?.Dispose();
         _trayService = null;
+        _instanceGuard?.Dispose();
+        _instanceGuard = null;
         base.OnExit(e);
     }
 

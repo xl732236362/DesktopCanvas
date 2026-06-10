@@ -28,6 +28,7 @@ public sealed class TrayService : IDisposable
             Text = "Desktop Canvas",
             Visible = true
         };
+        _notifyIcon.MouseUp += OnNotifyIconMouseUp;
         _workspace.SaveFailed += OnSaveFailed;
     }
 
@@ -40,6 +41,7 @@ public sealed class TrayService : IDisposable
 
         _disposed = true;
         _workspace.SaveFailed -= OnSaveFailed;
+        _notifyIcon.MouseUp -= OnNotifyIconMouseUp;
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
         _menu.Dispose();
@@ -60,6 +62,26 @@ public sealed class TrayService : IDisposable
     {
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Icons", "tray-icon.ico");
         return File.Exists(iconPath) ? new Icon(iconPath) : SystemIcons.Application;
+    }
+
+    private void OnNotifyIconMouseUp(object? sender, Forms.MouseEventArgs e)
+    {
+        if (e.Button is Forms.MouseButtons.Left or Forms.MouseButtons.Middle or Forms.MouseButtons.Right)
+        {
+            ShowTrayMenu();
+        }
+    }
+
+    private void ShowTrayMenu()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _notifyIcon.ContextMenuStrip = null;
+        _menu.Show(Forms.Cursor.Position);
+        _notifyIcon.ContextMenuStrip = _menu;
     }
 
     private void Dispatch(Action action)
