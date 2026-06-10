@@ -14,7 +14,8 @@ public sealed class DesktopHostService
         _windowHandle != IntPtr.Zero &&
         NativeMethods.IsWindow(_desktopHost) &&
         NativeMethods.IsWindow(_windowHandle) &&
-        NativeMethods.GetParent(_windowHandle) == _desktopHost;
+        NativeMethods.GetParent(_windowHandle) == _desktopHost &&
+        HasChildStyle(_windowHandle);
 
     public bool Embed(Window window)
     {
@@ -30,19 +31,27 @@ public sealed class DesktopHostService
             return false;
         }
 
-        NativeMethods.SetParent(windowHandle, desktopHost);
-        if (NativeMethods.GetParent(windowHandle) != desktopHost)
+        var originalParent = NativeMethods.GetParent(windowHandle);
+        var originalStyle = NativeMethods.GetWindowLongPtr(windowHandle, NativeMethods.GWL_STYLE);
+        var childStyle = WithChildStyle(originalStyle);
+        if (NativeMethods.SetWindowLongPtr(windowHandle, NativeMethods.GWL_STYLE, childStyle) == IntPtr.Zero &&
+            NativeMethods.GetWindowLongPtr(windowHandle, NativeMethods.GWL_STYLE) != childStyle)
         {
             return false;
         }
 
-        if (!SizeToPrimaryScreen(windowHandle))
+        RefreshWindowStyle(windowHandle);
+
+        NativeMethods.SetParent(windowHandle, desktopHost);
+        if (NativeMethods.GetParent(windowHandle) != desktopHost)
         {
+            RestoreWindowState(windowHandle, originalParent, originalStyle);
             return false;
         }
 
         _windowHandle = windowHandle;
         _desktopHost = desktopHost;
+        SizeToPrimaryScreen(windowHandle);
         return true;
     }
 
@@ -56,6 +65,39 @@ public sealed class DesktopHostService
         _desktopHost = IntPtr.Zero;
         _windowHandle = IntPtr.Zero;
         return Embed(window);
+    }
+
+    private static IntPtr WithChildStyle(IntPtr style)
+    {
+        var styleValue = (uint)style.ToInt64();
+        styleValue &= ~NativeMethods.WS_POPUP;
+        styleValue |= NativeMethods.WS_CHILD;
+        return new IntPtr(unchecked((int)styleValue));
+    }
+
+    private static bool HasChildStyle(IntPtr windowHandle)
+    {
+        var styleValue = (uint)NativeMethods.GetWindowLongPtr(windowHandle, NativeMethods.GWL_STYLE).ToInt64();
+        return (styleValue & NativeMethods.WS_CHILD) == NativeMethods.WS_CHILD &&
+               (styleValue & NativeMethods.WS_POPUP) == 0;
+    }
+
+    private static void RestoreWindowState(IntPtr windowHandle, IntPtr originalParent, IntPtr originalStyle)
+    {
+        NativeMethods.SetParent(windowHandle, originalParent);
+        NativeMethods.SetWindowLongPtr(windowHandle, NativeMethods.GWL_STYLE, originalStyle);
+        RefreshWindowStyle(windowHandle);
+    }
+
+    private static void RefreshWindowStyle(IntPtr windowHandle)
+    {
+        const uint flags = NativeMethods.SWP_NOMOVE |
+                           NativeMethods.SWP_NOSIZE |
+                           NativeMethods.SWP_NOZORDER |
+                           NativeMethods.SWP_NOACTIVATE |
+                           NativeMethods.SWP_FRAMECHANGED;
+
+        NativeMethods.SetWindowPos(windowHandle, IntPtr.Zero, 0, 0, 0, 0, flags);
     }
 
     private static bool SizeToPrimaryScreen(IntPtr windowHandle)
