@@ -9,8 +9,7 @@
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         Topmost="False">
-    <Canvas Background="Transparent"
-            Width="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=ActualWidth}"
+    <Canvas Width="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=ActualWidth}"
             Height="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=ActualHeight}">
         <ItemsControl ItemsSource="{Binding Canvases}">
             <ItemsControl.ItemsPanel>

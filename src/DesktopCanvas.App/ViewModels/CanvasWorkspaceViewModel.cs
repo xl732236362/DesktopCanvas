@@ -9,6 +9,10 @@ namespace DesktopCanvas.App.ViewModels;
 
 public sealed class CanvasWorkspaceViewModel : ObservableObject
 {
+    private const double InitialCanvasOffset = 24;
+    private const double InitialCanvasX = 40;
+    private const double InitialCanvasY = 40;
+
     private readonly CanvasLayoutService _layoutService;
     private readonly DispatcherTimer _saveTimer;
     private readonly CanvasStore _store;
@@ -87,10 +91,18 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
 
     public void AddCanvas()
     {
+        var rect = FindInitialCanvasRect();
+        if (rect is null)
+        {
+            return;
+        }
+
         var item = new CanvasItem
         {
-            X = 40 + Canvases.Count * 24,
-            Y = 40 + Canvases.Count * 24
+            X = rect.Value.X,
+            Y = rect.Value.Y,
+            Width = rect.Value.Width,
+            Height = rect.Value.Height
         };
 
         var vm = new CanvasPanelViewModel(item);
@@ -128,6 +140,11 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
     public void CommitInteraction()
     {
         QueueSave();
+    }
+
+    public Task FlushSaveAsync()
+    {
+        return SaveNowAsync();
     }
 
     private void AddCanvasViewModel(CanvasPanelViewModel vm)
@@ -179,9 +196,73 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
         SelectedCanvas = null;
     }
 
+    private CanvasRect? FindInitialCanvasRect()
+    {
+        var template = new CanvasItem();
+        var existing = ToLayoutItems();
+
+        foreach (var candidate in CreateInitialCanvasCandidates(template.Width, template.Height))
+        {
+            if (IsInsideWorkspace(candidate) && !OverlapsExisting(candidate, existing))
+            {
+                return candidate;
+            }
+        }
+
+        try
+        {
+            var fallback = _layoutService.Move(
+                template.Id,
+                new CanvasRect(InitialCanvasX, InitialCanvasY, template.Width, template.Height),
+                _workspaceRect,
+                existing);
+
+            return IsInsideWorkspace(fallback) && !OverlapsExisting(fallback, existing) ? fallback : null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private IEnumerable<CanvasRect> CreateInitialCanvasCandidates(double width, double height)
+    {
+        var maxX = Math.Max(_workspaceRect.Left, _workspaceRect.Right - width);
+        var maxY = Math.Max(_workspaceRect.Top, _workspaceRect.Bottom - height);
+
+        for (var y = InitialCanvasY; y <= maxY; y += InitialCanvasOffset)
+        {
+            for (var x = InitialCanvasX; x <= maxX; x += InitialCanvasOffset)
+            {
+                yield return new CanvasRect(x, y, width, height);
+            }
+        }
+
+        for (var y = _workspaceRect.Top; y <= maxY; y += height + InitialCanvasOffset)
+        {
+            for (var x = _workspaceRect.Left; x <= maxX; x += width + InitialCanvasOffset)
+            {
+                yield return new CanvasRect(x, y, width, height);
+            }
+        }
+    }
+
     private IReadOnlyList<CanvasLayoutItem> ToLayoutItems()
     {
         return Canvases.Select(canvas => new CanvasLayoutItem(canvas.Id, canvas.ToRect())).ToArray();
+    }
+
+    private bool IsInsideWorkspace(CanvasRect rect)
+    {
+        return rect.Left >= _workspaceRect.Left &&
+               rect.Right <= _workspaceRect.Right &&
+               rect.Top >= _workspaceRect.Top &&
+               rect.Bottom <= _workspaceRect.Bottom;
+    }
+
+    private static bool OverlapsExisting(CanvasRect rect, IReadOnlyList<CanvasLayoutItem> existing)
+    {
+        return existing.Any(item => rect.Intersects(item.Rect));
     }
 
     private void QueueSave()
@@ -190,7 +271,7 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
         _saveTimer.Start();
     }
 
-    private async Task SaveNowAsync()
+    private Task SaveNowAsync()
     {
         _saveTimer.Stop();
         var document = new CanvasDocument
@@ -198,7 +279,7 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
             Canvases = Canvases.Select(canvas => canvas.ToModel()).ToList()
         };
 
-        await _store.SaveAsync(document, CancellationToken.None);
+        return Task.Run(() => _store.SaveAsync(document, CancellationToken.None));
     }
 
     private void RaiseCommandStates()

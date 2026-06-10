@@ -8,6 +8,7 @@ namespace DesktopCanvas.App;
 public partial class App : Application
 {
     private MainWindow? _mainWindow;
+    private CanvasWorkspaceViewModel? _workspace;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -15,8 +16,14 @@ public partial class App : Application
 
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var storePath = Path.Combine(appData, "DesktopCanvas", "canvases.json");
-        var workspace = new CanvasWorkspaceViewModel(new CanvasStore(storePath));
-        _mainWindow = new MainWindow(workspace);
+        _workspace = new CanvasWorkspaceViewModel(new CanvasStore(storePath));
+        _mainWindow = new MainWindow(_workspace);
         _mainWindow.Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _workspace?.FlushSaveAsync().GetAwaiter().GetResult();
+        base.OnExit(e);
     }
 }
