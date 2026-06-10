@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -45,6 +46,8 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
     public ICommand DecreaseFontCommand { get; }
 
     public ICommand SetColorCommand { get; }
+
+    public event EventHandler<string>? SaveFailed;
 
     public CanvasPanelViewModel? SelectedCanvas
     {
@@ -277,7 +280,7 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
         _saveTimer.Start();
     }
 
-    private Task SaveNowAsync()
+    private async Task SaveNowAsync()
     {
         _saveTimer.Stop();
         var document = new CanvasDocument
@@ -285,7 +288,14 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
             Canvases = Canvases.Select(canvas => canvas.ToModel()).ToList()
         };
 
-        return Task.Run(() => _store.SaveAsync(document, CancellationToken.None));
+        try
+        {
+            await Task.Run(() => _store.SaveAsync(document, CancellationToken.None)).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SaveFailed?.Invoke(this, ex.Message);
+        }
     }
 
     private void RaiseCommandStates()

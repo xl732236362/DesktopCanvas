@@ -27,6 +27,7 @@ public sealed class TrayService : IDisposable
             Text = "Desktop Canvas",
             Visible = true
         };
+        _workspace.SaveFailed += OnSaveFailed;
     }
 
     public void Dispose()
@@ -37,6 +38,7 @@ public sealed class TrayService : IDisposable
         }
 
         _disposed = true;
+        _workspace.SaveFailed -= OnSaveFailed;
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
         _menu.Dispose();
@@ -77,7 +79,27 @@ public sealed class TrayService : IDisposable
 
     private void ExitApplication()
     {
-        Dispose();
         System.Windows.Application.Current.Shutdown();
+    }
+
+    private void OnSaveFailed(object? sender, string message)
+    {
+        ShowSaveFailedBalloon(message);
+    }
+
+    private void ShowSaveFailedBalloon(string message)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            _notifyIcon.ShowBalloonTip(5000, "Desktop Canvas 保存失败", message, Forms.ToolTipIcon.Warning);
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
 }
