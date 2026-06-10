@@ -84,7 +84,18 @@ public sealed class TrayService : IDisposable
 
     private void OnSaveFailed(object? sender, string message)
     {
-        ShowSaveFailedBalloon(message);
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            _window.Dispatcher.BeginInvoke(() => ShowSaveFailedBalloon(message));
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
 
     private void ShowSaveFailedBalloon(string message)

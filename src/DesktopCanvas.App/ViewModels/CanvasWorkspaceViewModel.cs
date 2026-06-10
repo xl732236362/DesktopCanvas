@@ -15,9 +15,11 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
     private const double InitialCanvasY = 40;
 
     private readonly CanvasLayoutService _layoutService;
+    private readonly SemaphoreSlim _saveSemaphore = new(1, 1);
     private readonly DispatcherTimer _saveTimer;
     private readonly CanvasStore _store;
     private CanvasPanelViewModel? _selectedCanvas;
+    private int _saveVersion;
     private CanvasRect _workspaceRect;
 
     public CanvasWorkspaceViewModel(CanvasStore store)
@@ -153,7 +155,7 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
 
     public Task FlushSaveAsync()
     {
-        return SaveNowAsync();
+        return SaveNowAsync(force: true);
     }
 
     private void AddCanvasViewModel(CanvasPanelViewModel vm)
@@ -276,25 +278,71 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
 
     private void QueueSave()
     {
+        Interlocked.Increment(ref _saveVersion);
         _saveTimer.Stop();
         _saveTimer.Start();
     }
 
-    private async Task SaveNowAsync()
+    private Task SaveNowAsync(bool force = false)
     {
         _saveTimer.Stop();
-        var document = new CanvasDocument
+        var saveVersion = Volatile.Read(ref _saveVersion);
+        var document = CreateSaveDocument();
+
+        return SaveDocumentAsync(document, saveVersion, force);
+    }
+
+    private CanvasDocument CreateSaveDocument()
+    {
+        return new CanvasDocument
         {
             Canvases = Canvases.Select(canvas => canvas.ToModel()).ToList()
         };
+    }
 
-        try
+    private Task SaveDocumentAsync(CanvasDocument document, int saveVersion, bool force)
+    {
+        return Task.Run(async () =>
         {
-            await Task.Run(() => _store.SaveAsync(document, CancellationToken.None)).ConfigureAwait(false);
+            await _saveSemaphore.WaitAsync();
+
+            try
+            {
+                if (!force && saveVersion != Volatile.Read(ref _saveVersion))
+                {
+                    return;
+                }
+
+                await _store.SaveAsync(document, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                RaiseSaveFailed(ex.Message);
+            }
+            finally
+            {
+                _saveSemaphore.Release();
+            }
+        });
+    }
+
+    private void RaiseSaveFailed(string message)
+    {
+        var saveFailed = SaveFailed;
+        if (saveFailed is null)
+        {
+            return;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+
+        foreach (EventHandler<string> handler in saveFailed.GetInvocationList())
         {
-            SaveFailed?.Invoke(this, ex.Message);
+            try
+            {
+                handler(this, message);
+            }
+            catch (Exception)
+            {
+            }
         }
     }
 
