@@ -6,9 +6,10 @@ using DesktopCanvas.Core;
 
 namespace DesktopCanvas.App;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     private MainWindow? _mainWindow;
+    private TrayService? _trayService;
     private CanvasWorkspaceViewModel? _workspace;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -20,11 +21,14 @@ public partial class App : Application
         _workspace = new CanvasWorkspaceViewModel(new CanvasStore(storePath));
         var desktopHost = new DesktopHostService();
         _mainWindow = new MainWindow(_workspace, desktopHost);
+        _trayService = new TrayService(_mainWindow, _workspace, desktopHost);
         _mainWindow.Show();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _trayService?.Dispose();
+        _trayService = null;
         _workspace?.FlushSaveAsync().GetAwaiter().GetResult();
         base.OnExit(e);
     }

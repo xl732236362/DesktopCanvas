@@ -1,0 +1,83 @@
+using System.Drawing;
+using System.Windows;
+using DesktopCanvas.App.ViewModels;
+using Forms = System.Windows.Forms;
+
+namespace DesktopCanvas.App.Services;
+
+public sealed class TrayService : IDisposable
+{
+    private readonly DesktopHostService _desktopHostService;
+    private readonly Forms.ContextMenuStrip _menu;
+    private readonly Forms.NotifyIcon _notifyIcon;
+    private readonly MainWindow _window;
+    private readonly CanvasWorkspaceViewModel _workspace;
+    private bool _disposed;
+
+    public TrayService(MainWindow window, CanvasWorkspaceViewModel workspace, DesktopHostService desktopHostService)
+    {
+        _window = window;
+        _workspace = workspace;
+        _desktopHostService = desktopHostService;
+        _menu = BuildMenu();
+        _notifyIcon = new Forms.NotifyIcon
+        {
+            ContextMenuStrip = _menu,
+            Icon = SystemIcons.Application,
+            Text = "Desktop Canvas",
+            Visible = true
+        };
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _notifyIcon.Visible = false;
+        _notifyIcon.Dispose();
+        _menu.Dispose();
+    }
+
+    private Forms.ContextMenuStrip BuildMenu()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("新增画布", null, (_, _) => Dispatch(_workspace.AddCanvas));
+        menu.Items.Add("显示/隐藏", null, (_, _) => Dispatch(ToggleWindow));
+        menu.Items.Add("重载桌面层", null, (_, _) => Dispatch(() => _desktopHostService.Embed(_window)));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("退出", null, (_, _) => Dispatch(ExitApplication));
+        return menu;
+    }
+
+    private void Dispatch(Action action)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _window.Dispatcher.Invoke(action);
+    }
+
+    private void ToggleWindow()
+    {
+        if (_window.IsVisible)
+        {
+            _window.Hide();
+            return;
+        }
+
+        _window.Show();
+        _desktopHostService.Embed(_window);
+    }
+
+    private void ExitApplication()
+    {
+        Dispose();
+        System.Windows.Application.Current.Shutdown();
+    }
+}
