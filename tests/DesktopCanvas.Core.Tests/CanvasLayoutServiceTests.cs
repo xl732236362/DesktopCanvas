@@ -67,6 +67,34 @@ public sealed class CanvasLayoutServiceTests
     }
 
     [Fact]
+    public void Move_WhenAdjacentPositionsAreBlocked_ChoosesNonOverlappingFallback()
+    {
+        var movingId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var service = new CanvasLayoutService(new CanvasLayoutOptions());
+        var workspace = new CanvasRect(0, 0, 500, 500);
+        CanvasLayoutItem[] existing =
+        [
+            new(Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"), new CanvasRect(200, 200, 100, 100)),
+            new(Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc"), new CanvasRect(90, 210, 110, 100)),
+            new(Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd"), new CanvasRect(310, 210, 90, 100)),
+            new(Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"), new CanvasRect(210, 90, 100, 110)),
+            new(Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"), new CanvasRect(210, 310, 100, 90))
+        ];
+
+        var result = service.Move(
+            movingId,
+            new CanvasRect(210, 210, 100, 100),
+            workspace,
+            existing);
+
+        Assert.All(existing, item => Assert.False(result.Intersects(item.Rect)));
+        Assert.True(result.Left >= workspace.Left);
+        Assert.True(result.Top >= workspace.Top);
+        Assert.True(result.Right <= workspace.Right);
+        Assert.True(result.Bottom <= workspace.Bottom);
+    }
+
+    [Fact]
     public void Resize_EnforcesMinimumSize()
     {
         var service = new CanvasLayoutService(new CanvasLayoutOptions());
@@ -80,6 +108,38 @@ public sealed class CanvasLayoutServiceTests
 
         Assert.Equal(160, result.Width);
         Assert.Equal(100, result.Height);
+    }
+
+    [Fact]
+    public void Resize_FromLeft_ClampsAtWorkspaceLeftAndPreservesRightEdge()
+    {
+        var service = new CanvasLayoutService(new CanvasLayoutOptions());
+
+        var result = service.Resize(
+            Guid.NewGuid(),
+            new CanvasRect(300, 10, 180, 100),
+            new CanvasRect(-50, 10, 530, 100),
+            new CanvasRect(0, 0, 800, 600),
+            []);
+
+        Assert.Equal(0, result.X);
+        Assert.Equal(480, result.Width);
+    }
+
+    [Fact]
+    public void Resize_FromTop_ClampsAtWorkspaceTopAndPreservesBottomEdge()
+    {
+        var service = new CanvasLayoutService(new CanvasLayoutOptions());
+
+        var result = service.Resize(
+            Guid.NewGuid(),
+            new CanvasRect(20, 250, 160, 160),
+            new CanvasRect(20, -40, 160, 450),
+            new CanvasRect(0, 0, 800, 600),
+            []);
+
+        Assert.Equal(0, result.Y);
+        Assert.Equal(410, result.Height);
     }
 
     [Fact]

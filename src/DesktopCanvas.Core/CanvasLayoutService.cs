@@ -179,15 +179,29 @@ public sealed class CanvasLayoutService
             return rect;
         }
 
-        var candidates = blockers
-            .SelectMany(item => CreateMoveCandidates(rect, item.Rect))
-            .Where(candidate => IsInsideWorkspace(candidate, workspace))
-            .Where(candidate => existing.All(item => !candidate.Intersects(item.Rect)))
-            .OrderBy(candidate => DistanceSquared(candidate.X, candidate.Y, rect.X, rect.Y))
-            .ThenBy(candidate => candidate.X)
-            .ThenBy(candidate => candidate.Y);
+        var adjacentCandidate = FindNearestLegalMoveCandidate(
+            blockers.SelectMany(item => CreateMoveCandidates(rect, item.Rect)),
+            rect,
+            workspace,
+            existing);
 
-        return candidates.FirstOrDefault(rect);
+        if (adjacentCandidate is not null)
+        {
+            return adjacentCandidate.Value;
+        }
+
+        var fallbackCandidate = FindNearestLegalMoveCandidate(
+            CreateEdgeDerivedMoveCandidates(rect, workspace, existing),
+            rect,
+            workspace,
+            existing);
+
+        if (fallbackCandidate is not null)
+        {
+            return fallbackCandidate.Value;
+        }
+
+        throw new InvalidOperationException("No non-overlapping canvas position is available inside the workspace.");
     }
 
     private static CanvasRect[] CreateMoveCandidates(CanvasRect rect, CanvasRect blocker)
@@ -199,6 +213,67 @@ public sealed class CanvasLayoutService
             rect.WithPosition(rect.X, blocker.Top - rect.Height),
             rect.WithPosition(rect.X, blocker.Bottom)
         ];
+    }
+
+    private static IEnumerable<CanvasRect> CreateEdgeDerivedMoveCandidates(
+        CanvasRect rect,
+        CanvasRect workspace,
+        IReadOnlyList<CanvasLayoutItem> existing)
+    {
+        var xTargets = new List<double> { workspace.Left, workspace.Right - rect.Width, rect.X };
+        var yTargets = new List<double> { workspace.Top, workspace.Bottom - rect.Height, rect.Y };
+
+        foreach (var item in existing)
+        {
+            xTargets.Add(item.Rect.Left - rect.Width);
+            xTargets.Add(item.Rect.Left);
+            xTargets.Add(item.Rect.Right - rect.Width);
+            xTargets.Add(item.Rect.Right);
+
+            yTargets.Add(item.Rect.Top - rect.Height);
+            yTargets.Add(item.Rect.Top);
+            yTargets.Add(item.Rect.Bottom - rect.Height);
+            yTargets.Add(item.Rect.Bottom);
+        }
+
+        foreach (var x in xTargets)
+        {
+            foreach (var y in yTargets)
+            {
+                yield return rect.WithPosition(x, y);
+            }
+        }
+    }
+
+    private static CanvasRect? FindNearestLegalMoveCandidate(
+        IEnumerable<CanvasRect> candidates,
+        CanvasRect target,
+        CanvasRect workspace,
+        IReadOnlyList<CanvasLayoutItem> existing)
+    {
+        CanvasRect? best = null;
+        var bestDistance = double.PositiveInfinity;
+
+        foreach (var candidate in candidates)
+        {
+            if (!IsInsideWorkspace(candidate, workspace) ||
+                existing.Any(item => candidate.Intersects(item.Rect)))
+            {
+                continue;
+            }
+
+            var distance = DistanceSquared(candidate.X, candidate.Y, target.X, target.Y);
+            if (best is null ||
+                distance < bestDistance ||
+                (AreEqual(distance, bestDistance) && candidate.X < best.Value.X) ||
+                (AreEqual(distance, bestDistance) && AreEqual(candidate.X, best.Value.X) && candidate.Y < best.Value.Y))
+            {
+                best = candidate;
+                bestDistance = distance;
+            }
+        }
+
+        return best;
     }
 
     private CanvasRect ClampInside(CanvasRect rect, CanvasRect workspace)
@@ -223,14 +298,22 @@ public sealed class CanvasLayoutService
 
         if (x < workspace.Left)
         {
+            if (resizingFromLeft)
+            {
+                width = Math.Min(width, right - workspace.Left);
+            }
+
             x = workspace.Left;
-            width = Math.Min(width, workspace.Right - x);
         }
 
         if (y < workspace.Top)
         {
+            if (resizingFromTop)
+            {
+                height = Math.Min(height, bottom - workspace.Top);
+            }
+
             y = workspace.Top;
-            height = Math.Min(height, workspace.Bottom - y);
         }
 
         if (x + width > workspace.Right)
