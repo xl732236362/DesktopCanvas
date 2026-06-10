@@ -1,5 +1,6 @@
 .superpowers/
 .worktrees/
+.dotnet/
 bin/
 obj/
 .vs/
