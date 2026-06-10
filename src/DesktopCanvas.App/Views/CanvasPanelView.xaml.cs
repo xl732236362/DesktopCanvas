@@ -10,9 +10,9 @@ using DesktopCanvas.Core;
 
 namespace DesktopCanvas.App.Views;
 
-public partial class CanvasPanelView : System.Windows.Controls.UserControl
+public partial class CanvasPanelView : UserControl
 {
-    private System.Windows.Point _startMouse;
+    private Point _startMouse;
     private CanvasRect _startRect;
     private IInputElement? _pointerRoot;
     private string _resizeMode = "";
@@ -61,7 +61,7 @@ public partial class CanvasPanelView : System.Windows.Controls.UserControl
         e.Handled = true;
     }
 
-    private void Header_OnMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    private void Header_OnMouseMove(object sender, MouseEventArgs e)
     {
         if (_isDragging && e.LeftButton != MouseButtonState.Pressed)
         {
@@ -116,7 +116,7 @@ public partial class CanvasPanelView : System.Windows.Controls.UserControl
         e.Handled = true;
     }
 
-    private void ResizeHandle_OnMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    private void ResizeHandle_OnMouseMove(object sender, MouseEventArgs e)
     {
         if (_isResizing && e.LeftButton != MouseButtonState.Pressed)
         {
@@ -170,7 +170,7 @@ public partial class CanvasPanelView : System.Windows.Controls.UserControl
         e.Handled = true;
     }
 
-    private void ScaleHandle_OnMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    private void ScaleHandle_OnMouseMove(object sender, MouseEventArgs e)
     {
         if (_isScaling && e.LeftButton != MouseButtonState.Pressed)
         {
@@ -244,7 +244,7 @@ public partial class CanvasPanelView : System.Windows.Controls.UserControl
         return Math.Max(1, (diagonalLength + projectedDelta) / diagonalLength);
     }
 
-    private void Interaction_OnLostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
+    private void Interaction_OnLostMouseCapture(object sender, MouseEventArgs e)
     {
         if (_isDragging || _isResizing || _isScaling)
         {
@@ -279,7 +279,7 @@ public partial class CanvasPanelView : System.Windows.Controls.UserControl
     {
         while (source is not null && source != header)
         {
-            if (source is System.Windows.Controls.Primitives.ButtonBase or Selector)
+            if (source is ButtonBase or Selector)
             {
                 return true;
             }
