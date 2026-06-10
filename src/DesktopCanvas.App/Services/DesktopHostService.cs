@@ -51,7 +51,7 @@ public sealed class DesktopHostService
 
         _windowHandle = windowHandle;
         _desktopHost = desktopHost;
-        SizeToPrimaryScreen(windowHandle);
+        SizeToPrimaryScreen(windowHandle, desktopHost);
         return true;
     }
 
@@ -100,7 +100,7 @@ public sealed class DesktopHostService
         NativeMethods.SetWindowPos(windowHandle, IntPtr.Zero, 0, 0, 0, 0, flags);
     }
 
-    private static bool SizeToPrimaryScreen(IntPtr windowHandle)
+    private static bool SizeToPrimaryScreen(IntPtr windowHandle, IntPtr desktopHost)
     {
         var width = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSCREEN);
         var height = NativeMethods.GetSystemMetrics(NativeMethods.SM_CYSCREEN);
@@ -109,11 +109,19 @@ public sealed class DesktopHostService
             return false;
         }
 
+        var x = 0;
+        var y = 0;
+        if (NativeMethods.GetWindowRect(desktopHost, out var hostRect))
+        {
+            x = -hostRect.Left;
+            y = -hostRect.Top;
+        }
+
         const uint flags = NativeMethods.SWP_NOZORDER |
                            NativeMethods.SWP_NOACTIVATE |
                            NativeMethods.SWP_SHOWWINDOW;
 
-        return NativeMethods.SetWindowPos(windowHandle, IntPtr.Zero, 0, 0, width, height, flags);
+        return NativeMethods.SetWindowPos(windowHandle, IntPtr.Zero, x, y, width, height, flags);
     }
 
     private static IntPtr FindDesktopHost()
