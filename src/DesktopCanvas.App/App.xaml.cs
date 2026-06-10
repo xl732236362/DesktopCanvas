@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using DesktopCanvas.App.Services;
 using DesktopCanvas.App.ViewModels;
 using DesktopCanvas.Core;
 
@@ -17,7 +18,8 @@ public partial class App : Application
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var storePath = Path.Combine(appData, "DesktopCanvas", "canvases.json");
         _workspace = new CanvasWorkspaceViewModel(new CanvasStore(storePath));
-        _mainWindow = new MainWindow(_workspace);
+        var desktopHost = new DesktopHostService();
+        _mainWindow = new MainWindow(_workspace, desktopHost);
         _mainWindow.Show();
     }
 
