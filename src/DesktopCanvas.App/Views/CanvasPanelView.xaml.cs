@@ -187,7 +187,7 @@ public partial class CanvasPanelView : UserControl
         var current = e.GetPosition(_pointerRoot);
         var dx = current.X - _startMouse.X;
         var dy = current.Y - _startMouse.Y;
-        Workspace.ScaleCanvas(Panel, BuildRequestedScale(dx, dy));
+        Workspace.ScaleCanvas(Panel, _startRect, BuildRequestedScale(dx, dy));
     }
 
     private void ScaleHandle_OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
