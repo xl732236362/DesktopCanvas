@@ -63,6 +63,13 @@ public partial class CanvasPanelView : UserControl
 
     private void Header_OnMouseMove(object sender, MouseEventArgs e)
     {
+        if (_isDragging && e.LeftButton != MouseButtonState.Pressed)
+        {
+            Mouse.Capture(null);
+            EndInteraction(commit: true);
+            return;
+        }
+
         if (!_isDragging || Panel is null || Workspace is null || _pointerRoot is null)
         {
             return;
@@ -81,10 +88,8 @@ public partial class CanvasPanelView : UserControl
             return;
         }
 
-        _isDragging = false;
-        _pointerRoot = null;
         Mouse.Capture(null);
-        Workspace?.CommitInteraction();
+        EndInteraction(commit: true);
         e.Handled = true;
     }
 
@@ -113,6 +118,13 @@ public partial class CanvasPanelView : UserControl
 
     private void ResizeHandle_OnMouseMove(object sender, MouseEventArgs e)
     {
+        if (_isResizing && e.LeftButton != MouseButtonState.Pressed)
+        {
+            Mouse.Capture(null);
+            EndInteraction(commit: true);
+            return;
+        }
+
         if (!_isResizing || Panel is null || Workspace is null || _pointerRoot is null)
         {
             return;
@@ -131,10 +143,8 @@ public partial class CanvasPanelView : UserControl
             return;
         }
 
-        _isResizing = false;
-        _pointerRoot = null;
         Mouse.Capture(null);
-        Workspace?.CommitInteraction();
+        EndInteraction(commit: true);
         e.Handled = true;
     }
 
@@ -162,6 +172,13 @@ public partial class CanvasPanelView : UserControl
 
     private void ScaleHandle_OnMouseMove(object sender, MouseEventArgs e)
     {
+        if (_isScaling && e.LeftButton != MouseButtonState.Pressed)
+        {
+            Mouse.Capture(null);
+            EndInteraction(commit: true);
+            return;
+        }
+
         if (!_isScaling || Panel is null || Workspace is null || _pointerRoot is null)
         {
             return;
@@ -170,7 +187,7 @@ public partial class CanvasPanelView : UserControl
         var current = e.GetPosition(_pointerRoot);
         var dx = current.X - _startMouse.X;
         var dy = current.Y - _startMouse.Y;
-        Workspace.ResizeCanvas(Panel, BuildScaledRect(dx, dy));
+        Workspace.ScaleCanvas(Panel, BuildRequestedScale(dx, dy));
     }
 
     private void ScaleHandle_OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -180,10 +197,8 @@ public partial class CanvasPanelView : UserControl
             return;
         }
 
-        _isScaling = false;
-        _pointerRoot = null;
         Mouse.Capture(null);
-        Workspace?.CommitInteraction();
+        EndInteraction(commit: true);
         e.Handled = true;
     }
 
@@ -217,18 +232,39 @@ public partial class CanvasPanelView : UserControl
         return new CanvasRect(x, y, width, height);
     }
 
-    private CanvasRect BuildScaledRect(double dx, double dy)
+    private double BuildRequestedScale(double dx, double dy)
     {
         var diagonalLength = Math.Sqrt((_startRect.Width * _startRect.Width) + (_startRect.Height * _startRect.Height));
         if (diagonalLength <= 0)
         {
-            return _startRect;
+            return 1;
         }
 
         var projectedDelta = ((dx * _startRect.Width) + (dy * _startRect.Height)) / diagonalLength;
-        var scale = Math.Max(0.1, (diagonalLength + projectedDelta) / diagonalLength);
+        return Math.Max(1, (diagonalLength + projectedDelta) / diagonalLength);
+    }
 
-        return _startRect.WithSize(_startRect.Width * scale, _startRect.Height * scale);
+    private void Interaction_OnLostMouseCapture(object sender, MouseEventArgs e)
+    {
+        if (_isDragging || _isResizing || _isScaling)
+        {
+            EndInteraction(commit: true);
+        }
+    }
+
+    private void EndInteraction(bool commit)
+    {
+        var wasInteracting = _isDragging || _isResizing || _isScaling;
+        _isDragging = false;
+        _isResizing = false;
+        _isScaling = false;
+        _pointerRoot = null;
+        _resizeMode = "";
+
+        if (commit && wasInteracting)
+        {
+            Workspace?.CommitInteraction();
+        }
     }
 
     private void SelectPanel()

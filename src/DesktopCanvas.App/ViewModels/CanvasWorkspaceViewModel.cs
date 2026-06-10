@@ -137,6 +137,12 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
         canvas.ApplyRect(rect);
     }
 
+    public void ScaleCanvas(CanvasPanelViewModel canvas, double requestedScale)
+    {
+        var rect = _layoutService.ScaleProportionally(canvas.Id, canvas.ToRect(), requestedScale, _workspaceRect, ToLayoutItems());
+        ResizeCanvas(canvas, rect);
+    }
+
     public void CommitInteraction()
     {
         QueueSave();

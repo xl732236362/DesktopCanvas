@@ -34,6 +34,44 @@ public sealed class CanvasLayoutService
         return ClampResizeInside(rect, workspace, resizingFromLeft, resizingFromTop);
     }
 
+    public CanvasRect ScaleProportionally(
+        Guid movingId,
+        CanvasRect original,
+        double requestedScale,
+        CanvasRect workspace,
+        IReadOnlyList<CanvasLayoutItem> existing)
+    {
+        if (!double.IsFinite(requestedScale) ||
+            requestedScale <= 1 ||
+            original.Width <= 0 ||
+            original.Height <= 0)
+        {
+            return original;
+        }
+
+        var maxScale = Math.Min(
+            requestedScale,
+            Math.Min(
+                (workspace.Right - original.Left) / original.Width,
+                (workspace.Bottom - original.Top) / original.Height));
+
+        foreach (var item in ExistingExceptMoving(movingId, existing))
+        {
+            var collisionScale = FindScaleWhereIntersectionStarts(original, item.Rect);
+            if (collisionScale is not null)
+            {
+                maxScale = Math.Min(maxScale, collisionScale.Value);
+            }
+        }
+
+        if (maxScale <= 1)
+        {
+            return original;
+        }
+
+        return original.WithSize(original.Width * maxScale, original.Height * maxScale);
+    }
+
     private CanvasRect EnforceMinimumSize(CanvasRect original, CanvasRect proposed, bool resizingFromLeft, bool resizingFromTop)
     {
         var width = Math.Max(_options.MinWidth, proposed.Width);
@@ -364,6 +402,39 @@ public sealed class CanvasLayoutService
     private static bool OverlapsVertically(double top, double bottom, CanvasRect rect)
     {
         return top < rect.Bottom && bottom > rect.Top;
+    }
+
+    private static double? FindScaleWhereIntersectionStarts(CanvasRect original, CanvasRect other)
+    {
+        var horizontalScale = FindAxisOverlapStartScale(original.Left, original.Right, original.Width, other.Left, other.Right);
+        var verticalScale = FindAxisOverlapStartScale(original.Top, original.Bottom, original.Height, other.Top, other.Bottom);
+
+        if (horizontalScale is null || verticalScale is null)
+        {
+            return null;
+        }
+
+        return Math.Max(horizontalScale.Value, verticalScale.Value);
+    }
+
+    private static double? FindAxisOverlapStartScale(double fixedStart, double currentEnd, double size, double otherStart, double otherEnd)
+    {
+        if (otherEnd <= fixedStart)
+        {
+            return null;
+        }
+
+        if (currentEnd > otherStart && fixedStart < otherEnd)
+        {
+            return 1;
+        }
+
+        if (otherStart >= currentEnd)
+        {
+            return (otherStart - fixedStart) / size;
+        }
+
+        return null;
     }
 
     private static double ClampCoordinate(double value, double min, double max)

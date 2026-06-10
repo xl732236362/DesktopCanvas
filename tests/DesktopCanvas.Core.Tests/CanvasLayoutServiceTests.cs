@@ -176,4 +176,43 @@ public sealed class CanvasLayoutServiceTests
         Assert.Equal(210, result.X);
         Assert.Equal(270, result.Width);
     }
+
+    [Fact]
+    public void ScaleProportionally_StopsAtWorkspaceBoundsWithoutDistortingAspectRatio()
+    {
+        var movingId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var service = new CanvasLayoutService(new CanvasLayoutOptions());
+
+        var result = service.ScaleProportionally(
+            movingId,
+            new CanvasRect(50, 40, 320, 200),
+            requestedScale: 3,
+            new CanvasRect(0, 0, 600, 360),
+            []);
+
+        Assert.Equal(512, result.Width, precision: 6);
+        Assert.Equal(320, result.Height, precision: 6);
+        Assert.Equal(50, result.X);
+        Assert.Equal(40, result.Y);
+    }
+
+    [Fact]
+    public void ScaleProportionally_StopsBeforeOverlappingOtherCanvas()
+    {
+        var movingId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var otherId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var service = new CanvasLayoutService(new CanvasLayoutOptions());
+
+        var result = service.ScaleProportionally(
+            movingId,
+            new CanvasRect(20, 20, 200, 100),
+            requestedScale: 2,
+            new CanvasRect(0, 0, 800, 600),
+            [new CanvasLayoutItem(otherId, new CanvasRect(330, 40, 120, 80))]);
+
+        Assert.Equal(310, result.Width, precision: 6);
+        Assert.Equal(155, result.Height, precision: 6);
+        Assert.Equal(20, result.X);
+        Assert.Equal(20, result.Y);
+    }
 }
