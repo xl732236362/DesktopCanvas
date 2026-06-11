@@ -26,6 +26,25 @@ Publish output:
 src/DesktopCanvas.App/bin/Release/net9.0-windows/win-x64/publish/
 ```
 
+## Installer
+
+Requires:
+
+- .NET 9 SDK
+- Inno Setup 6
+
+Build a self-contained installer:
+
+```bat
+build-installer.bat
+```
+
+Installer output:
+
+```text
+output\installer\DesktopCanvasSetup.exe
+```
+
 ## Data
 
 Canvas data is stored at:
@@ -39,3 +58,4 @@ Canvas data is stored at:
 - Primary monitor only.
 - WorkerW/Progman integration is best effort and uses a non-official desktop layer.
 - Rich text, images, and multi-monitor support are not included.
+# DesktopCanvas
