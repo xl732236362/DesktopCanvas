@@ -15,7 +15,8 @@ public sealed class DesktopHostService
         NativeMethods.IsWindow(_desktopHost) &&
         NativeMethods.IsWindow(_windowHandle) &&
         NativeMethods.GetParent(_windowHandle) == _desktopHost &&
-        HasChildStyle(_windowHandle);
+        HasChildStyle(_windowHandle) &&
+        IsUsableDesktopHost(_desktopHost);
 
     public bool Embed(Window window)
     {
@@ -26,7 +27,7 @@ public sealed class DesktopHostService
         }
 
         var desktopHost = FindDesktopHost();
-        if (desktopHost == IntPtr.Zero)
+        if (desktopHost is null)
         {
             return false;
         }
@@ -42,16 +43,16 @@ public sealed class DesktopHostService
 
         RefreshWindowStyle(windowHandle);
 
-        NativeMethods.SetParent(windowHandle, desktopHost);
-        if (NativeMethods.GetParent(windowHandle) != desktopHost)
+        NativeMethods.SetParent(windowHandle, desktopHost.Value.Handle);
+        if (NativeMethods.GetParent(windowHandle) != desktopHost.Value.Handle)
         {
             RestoreWindowState(windowHandle, originalParent, originalStyle);
             return false;
         }
 
         _windowHandle = windowHandle;
-        _desktopHost = desktopHost;
-        SizeToPrimaryScreen(windowHandle, desktopHost);
+        _desktopHost = desktopHost.Value.Handle;
+        SizeToDesktopHost(windowHandle, desktopHost.Value.Bounds);
         return true;
     }
 
@@ -100,22 +101,18 @@ public sealed class DesktopHostService
         NativeMethods.SetWindowPos(windowHandle, IntPtr.Zero, 0, 0, 0, 0, flags);
     }
 
-    private static bool SizeToPrimaryScreen(IntPtr windowHandle, IntPtr desktopHost)
+    private static bool SizeToDesktopHost(IntPtr windowHandle, DesktopHostBounds hostBounds)
     {
-        var width = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSCREEN);
-        var height = NativeMethods.GetSystemMetrics(NativeMethods.SM_CYSCREEN);
+        var primaryDesktop = GetPrimaryDesktopBounds();
+        var width = primaryDesktop.Width;
+        var height = primaryDesktop.Height;
         if (width <= 0 || height <= 0)
         {
             return false;
         }
 
-        var x = 0;
-        var y = 0;
-        if (NativeMethods.GetWindowRect(desktopHost, out var hostRect))
-        {
-            x = -hostRect.Left;
-            y = -hostRect.Top;
-        }
+        var x = primaryDesktop.Left - hostBounds.Left;
+        var y = primaryDesktop.Top - hostBounds.Top;
 
         const uint flags = NativeMethods.SWP_NOACTIVATE |
                            NativeMethods.SWP_SHOWWINDOW;
@@ -123,7 +120,7 @@ public sealed class DesktopHostService
         return NativeMethods.SetWindowPos(windowHandle, IntPtr.Zero, x, y, width, height, flags);
     }
 
-    private static IntPtr FindDesktopHost()
+    private static DesktopHostCandidate? FindDesktopHost()
     {
         var progman = NativeMethods.FindWindow("Progman", null);
         if (progman != IntPtr.Zero)
@@ -138,24 +135,16 @@ public sealed class DesktopHostService
                 out _);
         }
 
-        var desktopAssistantHost = FindDesktopAssistantHost();
-        if (desktopAssistantHost != IntPtr.Zero)
-        {
-            return desktopAssistantHost;
-        }
-
-        var workerW = FindWorkerWAfterShellView();
-        if (workerW != IntPtr.Zero)
-        {
-            return workerW;
-        }
-
-        return NativeMethods.IsWindow(progman) ? progman : IntPtr.Zero;
+        return DesktopHostSelector.SelectBest(EnumerateDesktopHostCandidates(progman), GetPrimaryDesktopBounds());
     }
 
-    private static IntPtr FindDesktopAssistantHost()
+    private static IReadOnlyList<DesktopHostCandidate> EnumerateDesktopHostCandidates(IntPtr progman)
     {
-        var assistantHost = IntPtr.Zero;
+        var candidates = new List<DesktopHostCandidate>();
+        var seenHandles = new HashSet<IntPtr>();
+
+        AddCandidate(candidates, seenHandles, progman, DesktopHostKind.Progman, "Progman");
+
         var callback = new NativeMethods.EnumWindowsProc((topLevelWindow, _) =>
         {
             var shellView = NativeMethods.FindWindowEx(topLevelWindow, IntPtr.Zero, "SHELLDLL_DefView", null);
@@ -164,64 +153,87 @@ public sealed class DesktopHostService
                 return true;
             }
 
-            assistantHost = FindVisibleShellChild(shellView, "360DirectUICls");
-            return assistantHost == IntPtr.Zero;
+            AddCandidate(candidates, seenHandles, shellView, DesktopHostKind.ShellView, "SHELLDLL_DefView");
+            AddShellChildCandidates(candidates, seenHandles, shellView, "360DirectUICls", DesktopHostKind.DesktopAssistant);
+
+            var workerW = NativeMethods.FindWindowEx(IntPtr.Zero, topLevelWindow, "WorkerW", null);
+            AddCandidate(candidates, seenHandles, workerW, DesktopHostKind.WorkerW, "WorkerW");
+            return true;
         });
 
         NativeMethods.EnumWindows(callback, IntPtr.Zero);
-        return NativeMethods.IsWindow(assistantHost) ? assistantHost : IntPtr.Zero;
+        return candidates;
     }
 
-    private static IntPtr FindVisibleShellChild(IntPtr parent, string className)
+    private static void AddShellChildCandidates(
+        ICollection<DesktopHostCandidate> candidates,
+        ISet<IntPtr> seenHandles,
+        IntPtr parent,
+        string className,
+        DesktopHostKind kind)
     {
         var child = IntPtr.Zero;
         do
         {
             child = NativeMethods.FindWindowEx(parent, child, className, null);
-            if (IsVisiblePrimaryDesktopSurface(child))
-            {
-                return child;
-            }
+            AddCandidate(candidates, seenHandles, child, kind, className);
         }
         while (child != IntPtr.Zero);
-
-        return IntPtr.Zero;
     }
 
-    private static bool IsVisiblePrimaryDesktopSurface(IntPtr windowHandle)
+    private static void AddCandidate(
+        ICollection<DesktopHostCandidate> candidates,
+        ISet<IntPtr> seenHandles,
+        IntPtr windowHandle,
+        DesktopHostKind kind,
+        string className)
     {
         if (windowHandle == IntPtr.Zero ||
             !NativeMethods.IsWindow(windowHandle) ||
-            !NativeMethods.IsWindowVisible(windowHandle) ||
+            !seenHandles.Add(windowHandle) ||
+            !NativeMethods.GetWindowRect(windowHandle, out var rect))
+        {
+            return;
+        }
+
+        candidates.Add(new DesktopHostCandidate(
+            windowHandle,
+            kind,
+            className,
+            NativeMethods.IsWindowVisible(windowHandle),
+            ToBounds(rect)));
+    }
+
+    private static bool IsUsableDesktopHost(IntPtr windowHandle)
+    {
+        if (windowHandle == IntPtr.Zero ||
+            !NativeMethods.IsWindow(windowHandle) ||
             !NativeMethods.GetWindowRect(windowHandle, out var rect))
         {
             return false;
         }
 
-        var primaryWidth = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSCREEN);
-        var primaryHeight = NativeMethods.GetSystemMetrics(NativeMethods.SM_CYSCREEN);
-        return rect.Left <= 0 &&
-               rect.Top <= 0 &&
-               rect.Right >= primaryWidth &&
-               rect.Bottom >= primaryHeight - 2;
+        var candidate = new DesktopHostCandidate(
+            windowHandle,
+            DesktopHostKind.Progman,
+            string.Empty,
+            NativeMethods.IsWindowVisible(windowHandle),
+            ToBounds(rect));
+
+        return DesktopHostSelector.SelectBest([candidate], GetPrimaryDesktopBounds()) is not null;
     }
 
-    private static IntPtr FindWorkerWAfterShellView()
+    private static DesktopHostBounds GetPrimaryDesktopBounds()
     {
-        var workerW = IntPtr.Zero;
-        var callback = new NativeMethods.EnumWindowsProc((topLevelWindow, _) =>
-        {
-            var shellView = NativeMethods.FindWindowEx(topLevelWindow, IntPtr.Zero, "SHELLDLL_DefView", null);
-            if (shellView == IntPtr.Zero)
-            {
-                return true;
-            }
+        return new DesktopHostBounds(
+            0,
+            0,
+            NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSCREEN),
+            NativeMethods.GetSystemMetrics(NativeMethods.SM_CYSCREEN));
+    }
 
-            workerW = NativeMethods.FindWindowEx(IntPtr.Zero, topLevelWindow, "WorkerW", null);
-            return false;
-        });
-
-        NativeMethods.EnumWindows(callback, IntPtr.Zero);
-        return NativeMethods.IsWindow(workerW) ? workerW : IntPtr.Zero;
+    private static DesktopHostBounds ToBounds(NativeMethods.RECT rect)
+    {
+        return new DesktopHostBounds(rect.Left, rect.Top, rect.Right, rect.Bottom);
     }
 }
