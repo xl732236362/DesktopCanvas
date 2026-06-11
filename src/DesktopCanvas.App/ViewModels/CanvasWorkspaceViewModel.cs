@@ -30,7 +30,7 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _saveTimer.Tick += async (_, _) => await SaveNowAsync();
 
-        AddCanvasCommand = new RelayCommand(_ => AddCanvas());
+        AddCanvasCommand = new RelayCommand(_ => TryAddCanvas());
         DeleteCanvasCommand = new RelayCommand(_ => DeleteSelectedCanvas(), _ => SelectedCanvas is not null);
         IncreaseFontCommand = new RelayCommand(_ => ChangeFontSize(1), _ => SelectedCanvas is not null);
         DecreaseFontCommand = new RelayCommand(_ => ChangeFontSize(-1), _ => SelectedCanvas is not null);
@@ -94,12 +94,12 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
         _workspaceRect = new CanvasRect(0, 0, width, height);
     }
 
-    public void AddCanvas()
+    public bool TryAddCanvas()
     {
         var rect = FindInitialCanvasRect();
         if (rect is null)
         {
-            return;
+            return false;
         }
 
         var item = new CanvasItem
@@ -114,6 +114,7 @@ public sealed class CanvasWorkspaceViewModel : ObservableObject
         AddCanvasViewModel(vm);
         SelectedCanvas = vm;
         QueueSave();
+        return true;
     }
 
     public void DeleteSelectedCanvas()

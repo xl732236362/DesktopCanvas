@@ -1,5 +1,5 @@
 #define MyAppName "Desktop Canvas"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "Desktop Canvas"
 #define MyAppExeName "DesktopCanvas.App.exe"
 #define PublishDir "..\src\DesktopCanvas.App\bin\Release\net9.0-windows\win-x64\publish"
@@ -22,6 +22,9 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 SetupIconFile=..\src\DesktopCanvas.App\Assets\Icons\app-icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
+AppMutex=Global\DesktopCanvas.App.SingleInstance
+CloseApplications=yes
+RestartApplications=no
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked

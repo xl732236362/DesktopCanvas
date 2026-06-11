@@ -1,0 +1,75 @@
+<Window x:Class="DesktopCanvas.App.OperationFeedbackWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Desktop Canvas"
+        Width="360"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowActivated="True"
+        ShowInTaskbar="False"
+        Topmost="True">
+    <Window.Resources>
+        <Storyboard x:Key="PulseAnimation"
+                    AutoReverse="True"
+                    RepeatBehavior="Forever">
+            <DoubleAnimation Storyboard.TargetName="StatusDot"
+                             Storyboard.TargetProperty="Opacity"
+                             From="0.45"
+                             To="1"
+                             Duration="0:0:0.55" />
+        </Storyboard>
+    </Window.Resources>
+
+    <Border Background="#F9FFFFFF"
+            BorderBrush="#FFD6DEE8"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="20"
+            SnapsToDevicePixels="True">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="20"
+                              Direction="270"
+                              Opacity="0.20"
+                              ShadowDepth="8"
+                              Color="#FF0F172A" />
+        </Border.Effect>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="32" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Grid Width="18"
+                  Height="18"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Center">
+                <Ellipse Fill="#FFEFF6FF" />
+                <Ellipse x:Name="StatusDot"
+                         Width="9"
+                         Height="9"
+                         Fill="#FF2563EB"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center" />
+            </Grid>
+
+            <StackPanel Grid.Column="1"
+                        VerticalAlignment="Center">
+                <TextBlock Text="Desktop Canvas"
+                           Foreground="#FF0F172A"
+                           FontSize="14"
+                           FontWeight="SemiBold" />
+                <TextBlock x:Name="MessageText"
+                           Margin="0,6,0,0"
+                           Foreground="#FF475569"
+                           FontSize="13"
+                           LineHeight="18"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>
